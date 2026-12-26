@@ -216,7 +216,7 @@ async function runPollCycle(session) {
 
     const { entered } = zoneTracker.update(planesInZone);
     for (const plane of entered) {
-      notifyPlaneEntered(plane, plane.distanceKm);
+      notifyPlaneEntered(plane);
     }
 
     const inZoneIds = new Set(planesInZone.map((p) => p.icao24));

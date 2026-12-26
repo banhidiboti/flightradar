@@ -1,7 +1,7 @@
 /**
  * On-demand, click-triggered route lookup against adsbdb.com - a free,
  * keyless flight-route database with CORS enabled for any origin (no
- * proxy needed). Used only for the side panel when a plane is selected,
+ * proxy needed). Used only when a plane is selected or enters the zone,
  * never on every poll cycle, to keep request volume minimal. Aircraft
  * type doesn't need a separate lookup here - adsb.lol already includes
  * it in the live state (see adsbClient.js, the `aircraftType` field).
@@ -39,6 +39,7 @@ export async function fetchFlightRoute(callsign) {
     icao: a.icao_code || null,
     iata: a.iata_code || null,
     name: a.name || null,
+    city: a.municipality || null,
     lat: a.latitude,
     lon: a.longitude,
   });
@@ -48,4 +49,14 @@ export async function fetchFlightRoute(callsign) {
     origin: toAirport(route.origin),
     destination: toAirport(route.destination),
   };
+}
+
+/** Airline from the callsign's ICAO prefix ("WMT8603" -> WMT), for flights with no known route. */
+export async function fetchAirlineName(callsign) {
+  const match = /^([A-Z]{3})\d/.exec((callsign || "").trim());
+  if (!match) return null;
+
+  const data = await safeFetchJson(`${BASE_URL}/airline/${match[1]}`);
+  const airline = data && Array.isArray(data.response) ? data.response[0] : null;
+  return (airline && airline.name) || null;
 }

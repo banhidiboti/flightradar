@@ -68,6 +68,7 @@ js/
   config.js             # localStorage-ban tárolt beállítások, Magyarország bbox, validáció
   geo.js                 # haversine távolság, bounding box számítás
   adsbClient.js          # proxy hívása, timeout/hibakezelés, ADS-B válasz parse
+  aircraftTypes.js       # géptípus-kódok olvasható neve (A20N → Airbus A320neo)
   airports.js            # Liszt Ferenc repülőtér adatai, "narancssárga" küszöbértékek
   zoneTracker.js         # zóna-állapot (Map), edge-trigger (csak belépéskor riaszt)
   notifications.js       # Notification API wrapper, értesítés ki/be kapcsoló
@@ -139,7 +140,7 @@ npx serve .
   - **narancssárga** — a Liszt Ferenc repülőtér közelében (50 km-en belül), alacsony magasságon (3500 m alatt) van, azaz valószínűleg onnan indul vagy oda érkezik,
   - **piros, pulzáló** — a te figyelő zónádon belül van és a magassági korlát alatt (lásd lent) — ez felülírja a másik két színt.
 - A térképen látható **repülőtér-ikon Budapest mellett** a Liszt Ferenc Nemzetközi Repülőteret jelöli; rákattintva egy lista nyílik a jelenleg a közelében tartózkodó (fent definiált "narancssárga") gépekről, emelkedés/süllyedés irányával (▲ felszáll / ▼ leszáll) — egy listaelemre kattintva megnyílik annak a gépnek a részletes panelje.
-- Amikor egy gép a **figyelő zónán belülre ÉS a magassági korlát alá** kerül, az ikonja **pirosra vált és pulzál**, és — csak a belépés pillanatában, edge-trigger logikával — böngésző-értesítést kapsz (hívójel, ICAO24, magasság, sebesség, távolság).
+- Amikor egy gép a **figyelő zónán belülre ÉS a magassági korlát alá** kerül, az ikonja **pirosra vált és pulzál**, és — csak a belépés pillanatában, edge-trigger logikával — böngésző-értesítést kapsz (légitársaság, géptípus, honnan → hová).
 - Egy gépre kattintva bal felül kinyílik a **részletek panel** (hívójel, géptípus + lajstromjel, ICAO24, magasság m/ft, sebesség km/h, emelkedés/süllyedés m/s, irány fok, távolság a zónától, légitársaság, induló/célrepülőtér), és egy gombbal átugorhatsz a géphez a Flightradar24-en.
 - A géptípus azonnal, a már letöltött élő adatból jelenik meg. Az induló/célrepülőteret a kattintás pillanatában, külön kérésre a [adsbdb.com](https://api.adsbdb.com) ingyenes, kulcs nélküli adatbázisából kérdezi le (nem a proxyn keresztül, és nem minden pollozási ciklusban — csak a kijelölt gépre). Sok géphez (magán-, katonai, azonosítatlan járat) nincs találat, ilyenkor "ismeretlen" jelenik meg.
 - Ha talál útvonalat, a térképen egy **egyenes vonallal közelített útvonal** jelenik meg: folytonos kék vonal az induló repülőtértől a gép jelenlegi pozíciójáig, szaggatott zöld vonal onnan a célrepülőtérig. Ez *nem* a ténylegesen repült útvonal (ahhoz OpenSky megbízható, hitelesített hozzáférés nélkül nem ad historikus track adatot), hanem egy egyszerűsített, egyenes közelítés — de a kijelölt gép mozgásával együtt frissül.

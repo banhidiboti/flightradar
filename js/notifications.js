@@ -1,3 +1,6 @@
+import { fetchFlightRoute, fetchAirlineName } from "./flightLookup.js";
+import { aircraftName } from "./aircraftTypes.js";
+
 const ENABLED_KEY = "flightwatch.notifEnabled";
 
 // The app's own on/off switch, separate from the browser permission: a page
@@ -45,24 +48,23 @@ export function registerNotificationServiceWorker() {
   });
 }
 
-export async function notifyPlaneEntered(plane, distanceKm) {
+/** "Arnavutköy, Istanbul" -> "Istanbul (IST)", "Bordeaux/Mérignac" -> "Bordeaux (BOD)" */
+function formatPlace(airport) {
+  const city = airport.city ? airport.city.split(",").pop().split("/")[0].trim() : airport.name;
+  const code = airport.iata || airport.icao;
+  return city ? `${city}${code ? ` (${code})` : ""}` : code || "ismeretlen";
+}
+
+/** Airline and aircraft in the title, origin -> destination in the body. */
+export async function notifyPlaneEntered(plane) {
   if (!areNotificationsEnabled()) return;
 
-  const altitudeFt = plane.altitudeM != null ? Math.round(plane.altitudeM * 3.28084) : null;
-  const speedKmh = plane.velocityMs != null ? Math.round(plane.velocityMs * 3.6) : null;
+  const route = await fetchFlightRoute(plane.callsign);
+  const airline = (route && route.airlineName) || (await fetchAirlineName(plane.callsign));
 
-  const bodyLines = [
-    `ICAO24: ${plane.icao24}`,
-    plane.altitudeM != null
-      ? `Magasság: ${Math.round(plane.altitudeM)} m / ${altitudeFt} ft`
-      : "Magasság: ismeretlen",
-    speedKmh != null ? `Sebesség: ${speedKmh} km/h` : "Sebesség: ismeretlen",
-    `Távolság: ${distanceKm.toFixed(1)} km`,
-  ];
-
-  const title = `Repülő a zónában: ${plane.callsign}`;
+  const title = [airline || plane.callsign, aircraftName(plane.aircraftType)].filter(Boolean).join(" · ");
   const options = {
-    body: bodyLines.join("\n"),
+    body: route ? `${formatPlace(route.origin)} → ${formatPlace(route.destination)}` : "Útvonal ismeretlen",
     tag: plane.icao24,
     data: { callsign: plane.callsign },
   };
