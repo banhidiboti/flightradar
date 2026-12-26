@@ -37,11 +37,12 @@ export async function requestNotificationPermission() {
 }
 
 /** `onOpenPlane(icao24)` runs when a plane's notification is tapped while the app is open. */
-export function registerNotificationServiceWorker(onOpenPlane) {
+export function registerNotificationServiceWorker(onOpenPlane, onAlertReceived) {
   window.addEventListener("flightwatch:open-plane", (event) => onOpenPlane(event.detail));
   if (!("serviceWorker" in navigator)) return;
   navigator.serviceWorker.addEventListener("message", (event) => {
     if (event.data && event.data.type === "open-plane") onOpenPlane(event.data.icao24);
+    if (event.data && event.data.type === "alert-received") onAlertReceived();
   });
   navigator.serviceWorker.register("sw.js").catch(() => {
     // Notifications just fall back to the direct Notification constructor

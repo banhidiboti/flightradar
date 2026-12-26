@@ -1,0 +1,8 @@
+# Only the app itself is public; everything not listed here stays out.
+/*
+!/index.html
+!/manifest.json
+!/sw.js
+!/css
+!/js
+!/icons

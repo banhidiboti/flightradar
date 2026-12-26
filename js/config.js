@@ -16,7 +16,7 @@ export const MAP_INITIAL_VIEW = { lat: 47.16, lon: 19.5, zoom: 7 };
 // This must be the project's stable production domain, never the
 // `<project>-<hash>-<team>.vercel.app` URL that `vercel` prints for a
 // single deployment - those stop resolving once the deployment is removed.
-const DEFAULT_PROXY_URL = "https://flightradar-flightwatch.vercel.app/api/proxy";
+export const DEFAULT_PROXY_URL = "https://flightradar-flightwatch.vercel.app/api/proxy";
 
 // Former defaults that no longer exist. The whole config is persisted, so
 // returning visitors still have these saved and need moving to the current one.

@@ -17,6 +17,7 @@ import { aircraftName } from "./aircraftTypes.js";
 import { BUDAPEST_AIRPORT, DOMESTIC_RADIUS_KM, DOMESTIC_ALTITUDE_M } from "./airports.js";
 import { getAlertLog, addAlert, clearAlertLog, unseenAlertCount, markAlertsSeen } from "./alertLog.js";
 import { isWakeLockSupported, setKeepAwake } from "./wakeLock.js";
+import { enablePush, disablePush, isPushActive, isPushPending, syncPushZone, sendTestPush, takeReceivedAlerts } from "./push.js";
 import * as ui from "./ui.js";
 
 const el = (id) => document.getElementById(id);
@@ -51,7 +52,10 @@ const mapView = createMapView({
 });
 
 function init() {
-  registerNotificationServiceWorker(openPlaneFromNotification);
+  registerNotificationServiceWorker(openPlaneFromNotification, collectReceivedAlerts);
+  collectReceivedAlerts();
+  // Also refreshes the server's copy, in case the browser renewed the subscription.
+  if (areNotificationsEnabled()) enablePush(config).then(refreshNotificationSettings);
 
   mapView.init("map", MAP_INITIAL_VIEW);
   mapView.setZoneCircle(config.zoneLat, config.zoneLon, config.radiusKm);
@@ -91,9 +95,7 @@ function init() {
     if (position) moveZone(position.lat, position.lon);
   });
   el("notif-toggle").addEventListener("change", onNotifToggle);
-  el("notif-test").addEventListener("click", () =>
-    showAppNotification({ title: "Próbaértesítés", body: "Működik! Így szól majd, ha gép lép a zónádba." }),
-  );
+  el("notif-test").addEventListener("click", onTestNotification);
   el("awake-toggle").addEventListener("change", (event) => {
     updateConfig({ keepAwake: event.target.checked });
     setKeepAwake(config.keepAwake);
@@ -120,7 +122,9 @@ function init() {
   // Phones freeze the page in the background; catch up right away on return
   // instead of showing minutes-old positions until the next cycle.
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && isPolling) startMonitoring();
+    if (document.visibilityState !== "visible") return;
+    collectReceivedAlerts();
+    if (isPolling) startMonitoring();
   });
 
   if (validateConfig(config).length === 0) startMonitoring();
@@ -172,7 +176,7 @@ function renderList() {
 
 function onRowClick(event) {
   const row = event.target.closest("[data-icao24]");
-  if (!row) return;
+  if (!row || !row.dataset.icao24) return;
   if (planes.some((plane) => plane.icao24 === row.dataset.icao24)) selectPlane(row.dataset.icao24);
   else ui.showToast("Ez a gép már nincs a térképen.");
 }
@@ -256,6 +260,7 @@ function moveZone(lat, lon) {
   mapView.setZoneCircle(lat, lon, config.radiusKm);
   mapView.ensureZoneVisible(ui.coveredArea());
   refreshPlaneStates();
+  syncPushZone(config, onPushLost);
   ui.showToast("A figyelő zóna áthelyezve.");
 }
 
@@ -264,6 +269,7 @@ function onZoneSliderInput() {
   ui.renderZoneLabels(config);
   mapView.setZoneCircle(config.zoneLat, config.zoneLon, config.radiusKm);
   refreshPlaneStates();
+  syncPushZone(config, onPushLost);
 }
 
 function locateUser() {
@@ -303,7 +309,11 @@ function notificationHint() {
   if (Notification.permission === "denied") {
     return "Az értesítések le vannak tiltva ehhez az oldalhoz. A böngésző vagy a telefon beállításaiban engedélyezheted.";
   }
-  return areNotificationsEnabled() ? "Csak addig szól, amíg az app nyitva van." : null;
+  if (!areNotificationsEnabled()) return "Bekapcsoláskor a zónád helye a szerverre kerül, hogy bezárt appnál is szólhasson.";
+  if (isPushPending()) return "Feliratkozás a szerveren… Első alkalommal fél percig is eltarthat.";
+  return isPushActive()
+    ? "Bezárt appnál is szól, legfeljebb kb. 1 perc késéssel."
+    : "Most csak addig szól, amíg az app nyitva van.";
 }
 
 function refreshNotificationSettings() {
@@ -317,13 +327,52 @@ function refreshNotificationSettings() {
 async function onNotifToggle(event) {
   if (!event.target.checked) {
     setNotificationsEnabled(false);
+    disablePush();
   } else if ((await requestNotificationPermission()) === "granted") {
     setNotificationsEnabled(true);
     // Planes already inside were recorded as "entered" while alerts were
     // off; forget them so the next poll announces them too.
     zoneTracker.clear();
+    const enabling = enablePush(config);
+    refreshNotificationSettings();
+    await enabling;
+    // Switched off again while that was in progress.
+    if (!areNotificationsEnabled()) disablePush();
   }
   refreshNotificationSettings();
+}
+
+function onPushLost() {
+  refreshNotificationSettings();
+  ui.showToast("A zóna új helyét nem sikerült elküldeni a szervernek. Ellenőrizd a netkapcsolatot, és nyisd meg újra az appot.");
+}
+
+async function onTestNotification() {
+  if (!isPushActive()) {
+    showAppNotification({ title: "Próbaértesítés", body: "Működik! Így szól majd, ha gép lép a zónádba." });
+    return;
+  }
+  try {
+    await sendTestPush();
+  } catch {
+    ui.showToast("A szerver most nem tudott értesítést küldeni.");
+  }
+}
+
+/** Puts alerts that arrived while the app was closed into the log. */
+async function collectReceivedAlerts() {
+  const alerts = await takeReceivedAlerts();
+  if (alerts.length === 0) return;
+  alerts.forEach(addAlert);
+  refreshLog();
+}
+
+function refreshLog() {
+  if (view === "log" && document.visibilityState === "visible") {
+    markAlertsSeen();
+    ui.renderAlertLog(getAlertLog());
+  }
+  ui.setLogBadge(unseenAlertCount());
 }
 
 function onSaveAdvanced(event) {
@@ -429,13 +478,12 @@ async function runPollCycle(session) {
 /** A plane just entered the zone: notify and log it. */
 async function announce(plane) {
   const text = await describePlane(plane);
-  addAlert({ icao24: plane.icao24, callsign: plane.callsign, ...text });
-  if (view === "log") {
-    markAlertsSeen();
-    ui.renderAlertLog(getAlertLog());
-  }
-  ui.setLogBadge(unseenAlertCount());
-  await showAppNotification({ ...text, icao24: plane.icao24 });
+  addAlert({ icao24: plane.icao24, ...text });
+  refreshLog();
+  // With push on, the server sends the notification; a second one from here
+  // would only repeat it.
+  if (isPushActive()) ui.showToast(`${text.title}: ${text.body}`);
+  else await showAppNotification({ ...text, icao24: plane.icao24 });
 }
 
 init();

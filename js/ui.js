@@ -129,7 +129,7 @@ export function renderAlertLog(entries) {
       const row = node("li");
       const button = node("button", "row");
       button.type = "button";
-      button.dataset.icao24 = entry.icao24;
+      button.dataset.icao24 = entry.icao24 || "";
       const main = node("span", "row-main");
       main.append(node("span", "row-title", entry.title), node("span", "row-sub", entry.body));
       button.append(main, node("span", "row-side row-sub", formatWhen(entry.time)));

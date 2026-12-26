@@ -30,10 +30,9 @@ export function getAlertLog() {
   return entries;
 }
 
-export function addAlert({ icao24, callsign, title, body }) {
-  const now = Date.now();
-  if (entries.some((e) => e.icao24 === icao24 && now - e.time < SAME_VISIT_MS)) return;
-  entries = [{ icao24, callsign, title, body, time: now }, ...entries].slice(0, MAX_ENTRIES);
+export function addAlert({ icao24, title, body, time = Date.now() }) {
+  if (icao24 && entries.some((e) => e.icao24 === icao24 && Math.abs(time - e.time) < SAME_VISIT_MS)) return;
+  entries = [{ icao24, title, body, time }, ...entries].sort((a, b) => b.time - a.time).slice(0, MAX_ENTRIES);
   write(LOG_KEY, entries);
 }
 

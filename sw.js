@@ -1,18 +1,10 @@
 /**
- * Minimal service worker, with exactly one job: let the page call
- * `registration.showNotification()` instead of `new Notification()`.
- *
- * Why this exists despite the original "no service worker" requirement:
- * Android Chrome (and most other mobile browsers) flatly refuse the plain
- * `new Notification(...)` constructor from page script - it throws
- * "Illegal constructor" there, even with permission already granted.
- * Only a service-worker-registered notification works on mobile. This
- * worker does NOT do caching, offline support, or background push - it
- * has no fetch handler and the app never works offline. It only exists
- * so notifications can actually display on a phone; the underlying
- * limitation this project already accepted is unchanged: notifications
- * still only fire while the tab is open and the poll loop is running, no
- * real background wake-up.
+ * Service worker: shows notifications, nothing else - no caching, no
+ * offline support, no fetch handler. Two sources:
+ * - the open page, via `registration.showNotification()` (phones refuse
+ *   the plain `new Notification(...)` constructor);
+ * - Web Push from the Worker in /server, which also works while the app
+ *   is closed.
  */
 
 self.addEventListener("install", () => {
@@ -21,6 +13,26 @@ self.addEventListener("install", () => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener("push", (event) => {
+  const alert = event.data ? event.data.json() : {};
+  event.waitUntil(
+    (async () => {
+      // Every push must show something, or iOS withdraws the permission.
+      await self.registration.showNotification(alert.title || "FlightWatch", {
+        body: alert.body || "",
+        icon: "icons/icon-192.png",
+        tag: alert.icao24 || "flightwatch",
+        data: { icao24: alert.icao24 || null },
+      });
+      if (alert.test) return;
+      // The page owns the alert log; leave it there to be picked up.
+      const cache = await caches.open("flightwatch-alerts");
+      await cache.put(`./alert/${alert.time}-${alert.icao24}`, new Response(JSON.stringify(alert)));
+      for (const client of await self.clients.matchAll({ type: "window" })) client.postMessage({ type: "alert-received" });
+    })(),
+  );
 });
 
 // Tapping an alert brings the app back with that plane selected.

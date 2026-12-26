@@ -17,6 +17,11 @@ const PHOTO_URL = "https://api.planespotters.net/pub/photos/hex";
 /** url -> Promise<json>. Failed lookups are dropped again so they can be retried. */
 const cache = new Map();
 
+/** For the server, which must not reuse lookups started by an earlier run. */
+export function clearLookupCache() {
+  cache.clear();
+}
+
 function cachedJson(url) {
   if (!cache.has(url)) {
     cache.set(

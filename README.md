@@ -4,8 +4,9 @@ Tisztán kliensoldali, teljes képernyős repülő-radar. Élőben mutatja a
 Magyarország felett tartózkodó gépeket egy sötét Leaflet térképen (adsb.lol
 élő ADS-B adataival), és böngésző-értesítést (`window.Notification`) küld,
 amikor egy gép belép egy általad kijelölt figyelő zónába (kör a térképen) a
-megadott magassági korlát alatt. Nincs saját backend-szerver — a statikus
-fájlok GitHub Pages-ről (vagy bármilyen statikus hostingról) futnak.
+megadott magassági korlát alatt. Az appot
+és a bezárt appnál is működő értesítéseket egy ingyenes Cloudflare Worker
+szolgálja ki; push nélkül bármilyen statikus hostingról is fut.
 
 ## Miért kell mégis egy proxy, ha ez pure frontend?
 
@@ -79,7 +80,15 @@ js/
   aircraftTypes.js       # géptípus-kódok olvasható neve (A20N → Airbus A320neo)
   airports.js            # Liszt Ferenc repülőtér adatai, "narancssárga" küszöbértékek
   geo.js                 # távolság, pozíció-előrejelzés, égtáj
-sw.js                   # minimál service worker, csak hogy mobilon is megjelenjen az értesítés
+  push.js                # feliratkozás a szerveren a bezárt appos értesítésekre
+sw.js                   # service worker: értesítések megjelenítése, push fogadása
+server/
+  index.js               # Cloudflare Worker: feliratkozás API + percenkénti időzítő
+  watch.js               # melyik gép lépett be kinek a zónájába
+  webpush.js             # Web Push küldés (titkosítás, VAPID)
+  schema.sql             # az adatbázis (D1) táblája
+wrangler.jsonc          # a Worker beállításai
+.assetsignore           # mely fájlok nyilvánosak a Workeren
 manifest.json, icons/   # telepíthető alkalmazás ikon/név
 vercel-proxy/
   api/proxy.js           # a használt CORS proxy (Vercel Edge Function): adsb.lol, tartalék: adsb.fi
@@ -150,6 +159,29 @@ Az útvonal az [adsbdb.com](https://api.adsbdb.com), a fotó a [planespotters.ne
 
 **iPhone-on** az értesítéshez telepíteni kell: Safari → *Megosztás* → *Főképernyőhöz adás*, majd az ikonról megnyitva kapcsold be.
 
+## Értesítés bezárt appnál
+
+Az értesítés bekapcsolásakor a telefon push-címe és a zóna a Worker
+adatbázisába (Cloudflare D1) kerül; kikapcsoláskor törlődik. A Worker percenként
+lekéri a gépeket, és push értesítést küld a zónába belépőkről. Két ellenőrzés
+között a gépek útját is végigszámolja, így a gyorsan átrepülőkről sem marad le.
+Háromnál több új gépről egyszerre egyetlen összesítő értesítés jön.
+
+Telepítés: a Cloudflare a `main` ágra érkező minden push után magától telepít.
+Új fiókban egyszer kell beállítani:
+
+```bash
+npx wrangler login
+npx wrangler d1 create flightwatch            # a kapott id a wrangler.jsonc-be
+npx wrangler d1 execute flightwatch --remote --file server/schema.sql
+npx wrangler secret put VAPID_PRIVATE_KEY     # a wrangler.jsonc publikus kulcsának párja
+```
+
+Helyi futtatás: a titkos kulcs a `.dev.vars` fájlban van (nincs a repóban),
+majd `npx wrangler dev --test-scheduled`. A percenkénti ellenőrzést a
+`http://localhost:8787/__scheduled` megnyitása indítja el. Windowson, ha a
+PowerShell letiltja az `npx`-et, használd az `npx.cmd`-t.
+
 ## 3. lépés — Telepítés GitHub Pages-re
 
 1. Hozz létre egy GitHub repót, és töltsd fel ezt a mappát (a `worker/`
@@ -162,10 +194,9 @@ Az útvonal az [adsbdb.com](https://api.adsbdb.com), a fotó a [planespotters.ne
 
 ## Korlátok, amikről tudni kell
 
-- **Csak nyitott lapnál riaszt** — a service worker (`sw.js`) kizárólag az
-  értesítés megjelenítéséhez kell (mobilon anélkül nem működik), háttérben nem
-  figyel. Az értesítések csak addig működnek, amíg a lap (tab) nyitva van a
-  böngészőben; ha bezárod a tabot, a figyelés is leáll.
+- **Az értesítés legfeljebb kb. 1 percet késik** bezárt appnál, mert a Worker
+  percenként ellenőriz. Ha a szerver nem érhető el, az app nyitva tartva
+  továbbra is szól.
 - **Megosztott rate limit** — alapértelmezésben mindenki ugyanazt a proxyt
   használja, tehát ugyanazt az adsb.lol/adsb.fi kvótát osztja. A proxy 8 mp-es edge-cache-e ez ellen sokat
   segít (egyszerre érkező kérések egy közös upstream hívást osztanak meg),

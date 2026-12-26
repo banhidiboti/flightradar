@@ -1,0 +1,16 @@
+{
+  // App + closed-app alerts, deployed by Cloudflare on every push to main.
+  // Only what .assetsignore lets through is public.
+  "name": "flightradar",
+  "main": "server/index.js",
+  "compatibility_date": "2026-01-01",
+  "assets": { "directory": "." },
+  "triggers": { "crons": ["* * * * *"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "flightwatch", "database_id": "f0c3a257-e292-44bd-9607-c5b77af08d18" }],
+  "vars": {
+    // Public half of the push key; the private half is the secret VAPID_PRIVATE_KEY.
+    "VAPID_PUBLIC_KEY": "BNRUqWOUEbjObTEkiP3cjYecptRRbFd4_uygUB06T-maI1HsW2KSA_MMOIlUo0vPILH1gJ4oYcz0CYROE4Ss-r0",
+    "VAPID_SUBJECT": "https://flightradar.banhidiboti.workers.dev"
+  },
+  "observability": { "enabled": true }
+}
