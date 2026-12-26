@@ -1,16 +1,19 @@
 :root {
+  color-scheme: dark;
   --bg: #0f172a;
-  --panel-bg: rgba(15, 23, 42, 0.92);
+  --panel-bg: rgba(15, 23, 42, 0.96);
   --panel-border: #2a3650;
+  --raised: #1e293b;
   --text: #e2e8f0;
   --text-muted: #94a3b8;
   --accent: #38bdf8;
-  --accent-strong: #0ea5e9;
   --danger: #f87171;
   --success: #4ade80;
   --plane: #ffea00;
   --plane-domestic: #fb923c;
-  --radius: 10px;
+  --radius: 14px;
+  --gap: 12px;
+  --tabs-height: 58px;
   /* Phone notch/status-bar/home-indicator safe area. 0px on devices
      without one (desktop, older phones) - env() just returns 0 then. */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -21,6 +24,10 @@
 
 * {
   box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
 }
 
 html, body {
@@ -45,343 +52,702 @@ html, body {
   filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.9) saturate(0.6);
 }
 
+/* Solid-ish background instead of backdrop-filter: blur() - that
+   triggered a real rendering bug (content silently not painting) in
+   testing, not worth the risk for a purely cosmetic blur effect. */
 .overlay {
-  position: fixed;
-  z-index: 1000;
-  /* Solid-ish background instead of backdrop-filter: blur() - that
-     triggered a real rendering bug (content silently not painting) in
-     testing, not worth the risk for a purely cosmetic blur effect. */
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 }
 
-/* Status bar */
-#status-bar {
-  top: calc(12px + var(--safe-top));
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  gap: 1.25rem;
-  padding: 0.5rem 1.1rem;
-  font-size: 0.85rem;
-  align-items: center;
-  white-space: nowrap;
-}
-
-.status-error {
-  color: var(--danger);
-}
-
-/* Control panel */
-#control-panel {
-  top: calc(12px + var(--safe-top));
-  right: calc(12px + var(--safe-right));
-  width: 300px;
-  max-width: calc(100vw - 24px - var(--safe-left) - var(--safe-right));
-  max-height: calc(100vh - 24px - var(--safe-top) - var(--safe-bottom));
-  overflow-y: auto;
-  padding: 0.75rem;
-}
-
-/* Shrink to just the gear button, so the closed panel doesn't cover the
-   status bar (phone) or the map. */
-#control-panel.collapsed {
-  left: auto;
-  width: auto;
-}
-
-#control-panel.collapsed #control-body {
-  display: none;
-}
-
-#control-toggle {
-  float: right;
-}
-
-#control-body h2 {
-  margin: 0 0 0.25rem;
-  color: var(--accent);
-  font-size: 1.1rem;
-  clear: both;
-}
-
-.hint {
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  margin: 0.25rem 0 0.75rem;
-}
-
-#config-form label {
-  display: block;
-  font-size: 0.8rem;
-  color: var(--text-muted);
-  margin-bottom: 0.6rem;
-}
-
-#config-form input[type="number"],
-#config-form input[type="url"] {
-  display: block;
-  width: 100%;
-  margin-top: 0.25rem;
-  padding: 0.45rem;
-  border-radius: 6px;
-  border: 1px solid var(--panel-border);
-  background: #0f1724;
-  color: var(--text);
-  font-size: 0.9rem;
-}
-
-.grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.6rem;
-}
-
-details {
-  margin-bottom: 0.75rem;
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
-
-details summary {
+/* Buttons */
+button, .button {
   cursor: pointer;
-  margin-bottom: 0.3rem;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  min-height: 42px;
+  padding: 0.5rem 0.9rem;
+  background: var(--accent);
+  color: #04141f;
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-align: center;
+  text-decoration: none;
+  touch-action: manipulation;
 }
 
-.switch-row {
-  display: flex !important;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.switch-row input[type="checkbox"] {
-  width: 36px;
-  height: 20px;
-  accent-color: var(--accent-strong);
+.secondary {
+  background: var(--raised);
+  border-color: var(--panel-border);
+  color: var(--text);
 }
 
 .button-row {
   display: flex;
-  flex-wrap: wrap;
   gap: 0.5rem;
-  margin-top: 0.5rem;
 }
 
-button {
-  cursor: pointer;
-  border: none;
-  border-radius: 6px;
+.button-row > * {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Status, errors and the "move zone" hint, stacked at the top */
+#top-stack {
+  position: fixed;
+  z-index: 1000;
+  top: calc(var(--gap) + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--gap));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+#top-stack > * {
+  pointer-events: auto;
+}
+
+#status-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 38px;
+  padding: 0.3rem 1rem;
+  border-radius: 999px;
+  background: var(--panel-bg);
+  border-color: var(--panel-border);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+#status-updated {
+  color: var(--text-muted);
+  font-weight: 400;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+#status-dot.live { background: var(--success); }
+#status-dot.error { background: var(--danger); }
+#status-dot.connecting { animation: blink 1s ease-in-out infinite; }
+
+@keyframes blink {
+  50% { opacity: 0.25; }
+}
+
+#status-error {
   padding: 0.5rem 0.9rem;
-  background: var(--accent-strong);
-  color: #04141f;
-  font-weight: 600;
-  font-size: 0.85rem;
+  border-color: var(--danger);
+  color: var(--danger);
+  font-size: 0.82rem;
+  text-align: center;
 }
 
-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+#move-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border-color: var(--accent);
+  font-size: 0.9rem;
 }
 
-button#toggle-monitoring.running {
+.moving-zone #map {
+  cursor: crosshair;
+}
+
+/* Tabs + sheet: docked left on desktop, full width at the bottom on phones */
+#tabs {
+  position: fixed;
+  z-index: 1001;
+  left: calc(var(--gap) + var(--safe-left));
+  bottom: calc(var(--gap) + var(--safe-bottom));
+  width: 350px;
+  height: var(--tabs-height);
+  display: flex;
+  padding: 4px;
+}
+
+#tabs button {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+#tabs button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--accent);
+}
+
+#tabs svg {
+  width: 21px;
+  height: 21px;
+}
+
+.badge {
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 6px);
+  min-width: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
   background: var(--danger);
   color: #1a0505;
+  font-size: 0.68rem;
+  line-height: 17px;
+}
+
+#sheet {
+  position: fixed;
+  z-index: 1000;
+  left: calc(var(--gap) + var(--safe-left));
+  bottom: calc(var(--gap) + var(--tabs-height) + 8px + var(--safe-bottom));
+  width: 350px;
+  max-height: calc(100vh - var(--tabs-height) - 2 * var(--gap) - 8px - var(--safe-top) - var(--safe-bottom));
+  max-height: calc(100dvh - var(--tabs-height) - 2 * var(--gap) - 8px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+#sheet-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.5rem 0.4rem 1rem;
+  background: var(--bg);
+}
+
+#sheet-title {
+  margin: 0;
+  font-size: 1.15rem;
 }
 
 .icon-button {
-  background: transparent;
-  color: var(--accent);
-  font-size: 1.1rem;
-  padding: 0.2rem 0.5rem;
+  min-width: 42px;
+  padding: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 1.6rem;
+  font-weight: 400;
   line-height: 1;
 }
 
-.errors {
-  color: var(--danger);
-  font-size: 0.78rem;
-  padding-left: 1rem;
-  margin: 0.4rem 0;
+.view {
+  padding: 0 1rem 1rem;
 }
 
-/* Side panel */
-#side-panel {
-  top: calc(12px + var(--safe-top));
-  left: calc(12px + var(--safe-left));
-  width: 280px;
-  padding: 1rem;
-}
-
-#side-panel h2 {
-  margin: 0 0 0.5rem;
-  color: var(--accent);
-  font-size: 1.1rem;
-  padding-right: 1.5rem;
-}
-
-.sp-airline {
-  margin: -0.35rem 0 0.75rem !important;
-}
-
-#side-panel .icon-button {
-  float: right;
-}
-
-#side-panel dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.3rem 0.75rem;
-  margin: 0 0 0.75rem;
-  font-size: 0.85rem;
-}
-
-#side-panel dt {
+.view h3 {
+  margin: 1.4rem 0 0.6rem;
   color: var(--text-muted);
-}
-
-#side-panel dd {
-  margin: 0;
-  text-align: right;
-}
-
-.fr24-button {
-  display: block;
-  text-align: center;
-  background: var(--accent-strong);
-  color: #04141f;
+  font-size: 0.8rem;
   font-weight: 600;
-  padding: 0.5rem;
-  border-radius: 6px;
-  text-decoration: none;
-  font-size: 0.85rem;
 }
 
-/* Airport flight list */
-.flight-list {
+.view h3:first-child {
+  margin-top: 0.2rem;
+}
+
+.hint, .empty {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  margin: 0.4rem 0 0.8rem;
+}
+
+/* 16px, or iOS zooms the whole page when the field gets focus */
+input[type="search"], input[type="number"], input[type="url"] {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  padding: 0.45rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--panel-border);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+/* List and alert log */
+.chips {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.6rem 0 0.3rem;
+}
+
+.chips button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 34px;
+  padding: 0.2rem 0.8rem;
+  border-radius: 999px;
+  background: none;
+  border-color: var(--panel-border);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.chips button[aria-pressed="true"] {
+  background: var(--raised);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--plane);
+}
+
+.dot.alert { background: var(--danger); }
+.dot.domestic { background: var(--plane-domestic); }
+
+.rows {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 50vh;
-  overflow-y: auto;
 }
 
-.flight-list li {
+.row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.55rem 0.4rem;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.55rem 0;
+  border: 0;
   border-bottom: 1px solid var(--panel-border);
-  cursor: pointer;
-  font-size: 0.85rem;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
 }
 
-.flight-list li:hover {
-  background: rgba(255, 255, 255, 0.04);
+.row:hover .row-title {
+  color: var(--accent);
 }
 
-.flight-list .fl-callsign {
+.row-main {
+  min-width: 0;
+}
+
+.row-main > *, .row-side > * {
+  display: block;
+}
+
+.row-main .row-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   font-weight: 600;
 }
 
-.flight-list .fl-meta {
+.row-sub {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.row-main .row-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-side {
+  flex: none;
+  text-align: right;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#log-clear {
+  width: 100%;
+  margin-top: 0.8rem;
+}
+
+/* Settings */
+.slider {
+  display: block;
+  margin-bottom: 0.6rem;
+  font-size: 0.92rem;
+}
+
+.slider span {
+  display: flex;
+  justify-content: space-between;
+}
+
+.slider output {
+  color: var(--accent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.slider input {
+  width: 100%;
+  height: 34px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 44px;
+  font-size: 0.92rem;
+}
+
+.switch-row small {
+  display: block;
+  margin-top: 0.1rem;
   color: var(--text-muted);
   font-size: 0.78rem;
+}
+
+.switch-row input {
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 46px;
+  height: 28px;
+  margin: 0;
+  border-radius: 14px;
+  background: #475569;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.switch-row input::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.switch-row input:checked {
+  background: var(--accent);
+}
+
+.switch-row input:checked::after {
+  transform: translateX(18px);
+}
+
+.switch-row input:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+#notif-test {
+  width: 100%;
+  margin-bottom: 0.6rem;
+}
+
+#advanced {
+  margin-top: 1rem;
+}
+
+#advanced summary {
+  padding: 0.5rem 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+#config-form label {
+  display: block;
+  margin-bottom: 0.7rem;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+#config-form input {
+  margin-top: 0.25rem;
+}
+
+.errors {
+  margin: 0 0 0.7rem;
+  padding-left: 1rem;
+  color: var(--danger);
+  font-size: 0.82rem;
+}
+
+/* Plane details */
+.subtitle {
+  margin: -0.2rem 0 0.7rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+#sp-photo {
+  margin: 0 0 0.8rem;
+}
+
+#sp-photo img {
+  display: block;
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+#sp-photo figcaption {
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+}
+
+.route {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.8rem;
+}
+
+.route strong {
+  display: block;
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+.route span {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.route > :last-child {
   text-align: right;
 }
 
-.flight-list .fl-direction {
-  font-size: 1rem;
+.route-line {
+  flex: 1;
+  height: 4px;
+  margin-top: 0.75rem;
+  border-radius: 2px;
+  background: var(--panel-border);
 }
 
-/* Plane markers */
-.plane-marker {
-  background: transparent;
-  border: none;
+.route-line i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
 }
+
+#view-plane dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.7rem 0.6rem;
+  margin: 0.6rem 0 1rem;
+}
+
+#view-plane dt {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+#view-plane dd {
+  margin: 0.1rem 0 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Map buttons and toast */
+#map-buttons {
+  position: fixed;
+  z-index: 999;
+  right: calc(var(--gap) + var(--safe-right));
+  bottom: calc(var(--gap) + 20px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.round-button {
+  width: 46px;
+  height: 46px;
+  padding: 11px;
+  border-radius: 50%;
+  background: var(--panel-bg);
+  border-color: var(--panel-border);
+  color: var(--accent);
+}
+
+.round-button svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#toast {
+  position: fixed;
+  z-index: 1002;
+  left: 50%;
+  bottom: calc(var(--gap) + var(--tabs-height) + 20px + var(--safe-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--gap));
+  padding: 0.7rem 1.1rem;
+  background: #334155;
+  font-size: 0.88rem;
+}
+
+/* Plane markers. The box is bigger than the drawing to be easy to tap. */
+.plane-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--plane);
+}
+
+.plane-marker.domestic { color: var(--plane-domestic); }
+.plane-marker.alert { color: var(--danger); }
+.plane-marker.selected { color: #fff; }
 
 .plane-marker-rotate {
-  color: var(--plane);
-  transition: color 0.2s ease;
-  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.7));
-}
-
-.plane-marker-rotate.domestic {
-  color: var(--plane-domestic);
-}
-
-.plane-marker-rotate.alert {
-  color: var(--danger);
-  animation: plane-pulse 1.1s ease-in-out infinite;
-}
-
-@keyframes plane-pulse {
-  0%, 100% {
-    filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 4px var(--danger));
-  }
-  50% {
-    filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.7)) drop-shadow(0 0 10px var(--danger));
-  }
-}
-
-/* Airport marker */
-.airport-marker {
-  background: transparent;
-  border: none;
-}
-
-.airport-marker-icon {
-  color: var(--accent);
+  display: flex;
   filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8));
 }
 
-.leaflet-tooltip.leaflet-tooltip-top {
-  background: rgba(15, 23, 42, 0.9);
-  color: var(--text);
-  border: 1px solid var(--panel-border);
-  font-size: 0.75rem;
-  padding: 2px 6px;
+.plane-marker-rotate svg {
+  stroke: none;
 }
 
+.plane-marker.alert .plane-marker-rotate {
+  animation: plane-pulse 1.1s ease-in-out infinite;
+}
+
+.plane-marker.selected .plane-marker-rotate {
+  animation: none;
+  filter: drop-shadow(0 0 6px var(--accent)) drop-shadow(0 0 2px #000);
+}
+
+@keyframes plane-pulse {
+  50% { filter: drop-shadow(0 0 9px var(--danger)); }
+}
+
+.plane-label {
+  position: absolute;
+  top: 31px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.show-labels .plane-label,
+.plane-marker:hover .plane-label,
+.plane-marker.selected .plane-label {
+  display: block;
+}
+
+.airport-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+}
+
+.airport-marker svg {
+  display: block;
+  stroke: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; }
+}
+
+/* Phones */
 @media (max-width: 640px) {
-  #control-panel {
-    left: calc(12px + var(--safe-left));
-    right: calc(12px + var(--safe-right));
+  #tabs, #sheet {
+    left: calc(8px + var(--safe-left));
+    right: calc(8px + var(--safe-right));
     width: auto;
   }
 
-  /* On a phone there isn't room for two floating panels side by side, so
-     the plane detail panel moves to a bottom sheet instead of the
-     top-left corner, keeping it clear of the control panel/status bar
-     even when both happen to be open at once. */
-  #side-panel {
-    top: auto;
-    bottom: calc(12px + var(--safe-bottom));
-    left: calc(12px + var(--safe-left));
-    right: calc(12px + var(--safe-right));
-    width: auto;
-    max-height: 48vh;
-    overflow-y: auto;
+  #tabs {
+    bottom: max(8px, var(--safe-bottom));
   }
 
-  #status-bar {
-    left: calc(12px + var(--safe-left));
-    transform: none;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    white-space: normal; /* long error messages must wrap, not run off-screen */
-    max-width: calc(100vw - 96px - var(--safe-left) - var(--safe-right)); /* leaves room for the control panel's gear button */
-    font-size: 0.78rem;
-    padding: 0.4rem 0.8rem;
+  /* The map stays usable above the open sheet. */
+  #sheet {
+    bottom: calc(max(8px, var(--safe-bottom)) + var(--tabs-height) + 6px);
+    max-height: 56vh;
+    max-height: 56dvh;
   }
 
-  .button-row {
-    flex-direction: column;
+  #map-buttons {
+    bottom: calc(max(8px, var(--safe-bottom)) + var(--tabs-height) + 34px);
   }
 
-  .button-row button {
-    width: 100%;
+  /* Everyone pinches here; the buttons would only take up space. */
+  .leaflet-control-zoom {
+    display: none;
+  }
+
+  .leaflet-bottom {
+    bottom: calc(max(8px, var(--safe-bottom)) + var(--tabs-height) + 4px);
+  }
+
+  #sp-photo img {
+    height: 130px;
   }
 }

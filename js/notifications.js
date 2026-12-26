@@ -1,6 +1,3 @@
-import { fetchFlightRoute, fetchAirlineName } from "./flightLookup.js";
-import { aircraftName } from "./aircraftTypes.js";
-
 const ENABLED_KEY = "flightwatch.notifEnabled";
 
 // The app's own on/off switch, separate from the browser permission: a page
@@ -39,8 +36,13 @@ export async function requestNotificationPermission() {
   return Notification.requestPermission();
 }
 
-export function registerNotificationServiceWorker() {
+/** `onOpenPlane(icao24)` runs when a plane's notification is tapped while the app is open. */
+export function registerNotificationServiceWorker(onOpenPlane) {
+  window.addEventListener("flightwatch:open-plane", (event) => onOpenPlane(event.detail));
   if (!("serviceWorker" in navigator)) return;
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    if (event.data && event.data.type === "open-plane") onOpenPlane(event.data.icao24);
+  });
   navigator.serviceWorker.register("sw.js").catch(() => {
     // Notifications just fall back to the direct Notification constructor
     // below (fine on desktop, silently unavailable on mobile Chrome - no
@@ -48,26 +50,11 @@ export function registerNotificationServiceWorker() {
   });
 }
 
-/** "Arnavutköy, Istanbul" -> "Istanbul (IST)", "Bordeaux/Mérignac" -> "Bordeaux (BOD)" */
-function formatPlace(airport) {
-  const city = airport.city ? airport.city.split(",").pop().split("/")[0].trim() : airport.name;
-  const code = airport.iata || airport.icao;
-  return city ? `${city}${code ? ` (${code})` : ""}` : code || "ismeretlen";
-}
-
-/** Airline and aircraft in the title, origin -> destination in the body. */
-export async function notifyPlaneEntered(plane) {
+/** `icao24` (optional) is the plane to open in the app when the notification is tapped. */
+export async function showAppNotification({ title, body, icao24 = null }) {
   if (!areNotificationsEnabled()) return;
 
-  const route = await fetchFlightRoute(plane.callsign);
-  const airline = (route && route.airlineName) || (await fetchAirlineName(plane.callsign));
-
-  const title = [airline || plane.callsign, aircraftName(plane.aircraftType)].filter(Boolean).join(" · ");
-  const options = {
-    body: route ? `${formatPlace(route.origin)} → ${formatPlace(route.destination)}` : "Útvonal ismeretlen",
-    tag: plane.icao24,
-    data: { callsign: plane.callsign },
-  };
+  const options = { body, icon: "icons/icon-192.png", tag: icao24 || "flightwatch", data: { icao24 } };
 
   // Android Chrome (and most other mobile browsers) refuse `new
   // Notification(...)` outright - it only works through a service worker
@@ -93,6 +80,7 @@ export async function notifyPlaneEntered(plane) {
 
   const notification = new Notification(title, options);
   notification.onclick = () => {
-    window.open(`https://www.flightradar24.com/${plane.callsign.trim()}`, "_blank");
+    window.focus();
+    if (icao24) window.dispatchEvent(new CustomEvent("flightwatch:open-plane", { detail: icao24 }));
   };
 }

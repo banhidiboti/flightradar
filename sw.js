@@ -23,10 +23,19 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+// Tapping an alert brings the app back with that plane selected.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const callsign = event.notification.data && event.notification.data.callsign;
-  if (callsign) {
-    event.waitUntil(clients.openWindow(`https://www.flightradar24.com/${callsign.trim()}`));
-  }
+  const icao24 = event.notification.data && event.notification.data.icao24;
+  event.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window" });
+      if (windows.length > 0) {
+        await windows[0].focus();
+        if (icao24) windows[0].postMessage({ type: "open-plane", icao24 });
+        return;
+      }
+      await self.clients.openWindow(icao24 ? `./?plane=${encodeURIComponent(icao24)}` : "./");
+    })(),
+  );
 });

@@ -20,91 +20,140 @@
 <body>
   <div id="map"></div>
 
-  <div id="status-bar" class="overlay">
-    <span id="status-count">Aktív gépek: 0</span>
-    <span id="status-updated">Frissítve: —</span>
-    <span id="status-next">Köv.: —</span>
-    <span id="status-error" class="status-error" hidden></span>
-  </div>
-
-  <div id="control-panel" class="overlay">
-    <button type="button" id="control-toggle" class="icon-button" aria-label="Beállítások megnyitása/bezárása">⚙</button>
-    <div id="control-body">
-      <h2>FlightWatch</h2>
-      <p class="hint">Kattints a térképre a figyelő zóna áthelyezéséhez.</p>
-
-      <form id="config-form" novalidate>
-        <details id="proxy-details">
-          <summary>Proxy URL</summary>
-          <input type="url" id="proxyUrl" placeholder="https://your-project.vercel.app/api/proxy" required />
-        </details>
-
-        <div class="grid-2">
-          <label>
-            Zóna lat
-            <input type="number" id="zoneLat" step="0.0001" min="-90" max="90" required />
-          </label>
-          <label>
-            Zóna lon
-            <input type="number" id="zoneLon" step="0.0001" min="-180" max="180" required />
-          </label>
-        </div>
-
-        <label>
-          Hatósugár (km)
-          <input type="number" id="radiusKm" step="1" min="1" max="300" required />
-        </label>
-        <label>
-          Magassági korlát (m)
-          <input type="number" id="altitudeLimitM" step="50" min="50" required />
-        </label>
-        <label>
-          Frissítés (mp, min. 10)
-          <input type="number" id="refreshIntervalSec" step="1" min="10" required />
-        </label>
-
-        <label class="switch-row">
-          <span>Böngésző-értesítések</span>
-          <input type="checkbox" id="notif-toggle" />
-        </label>
-
-        <ul id="config-errors" class="errors" hidden></ul>
-
-        <div class="button-row">
-          <button type="submit" id="save-config">Mentés</button>
-          <button type="button" id="toggle-monitoring" disabled>Figyelés indítása</button>
-        </div>
-      </form>
+  <div id="top-stack">
+    <button type="button" id="status-bar" class="overlay" title="Gépek listája">
+      <span id="status-dot" class="connecting"></span>
+      <span id="status-count">Kapcsolódás…</span>
+      <span id="status-updated"></span>
+    </button>
+    <div id="status-error" class="overlay" role="alert" hidden></div>
+    <div id="move-bar" class="overlay" hidden>
+      <span>Koppints a térképre, ahová a zónát tennéd</span>
+      <button type="button" id="move-cancel" class="secondary">Mégse</button>
     </div>
   </div>
 
-  <aside id="side-panel" class="overlay" hidden>
-    <button type="button" id="side-panel-close" class="icon-button" aria-label="Bezárás">×</button>
+  <div id="map-buttons">
+    <button type="button" id="go-location" class="overlay round-button" aria-label="Saját helyem" title="Saját helyem">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="currentColor" /><circle cx="12" cy="12" r="7.5" /><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4" /></svg>
+    </button>
+    <button type="button" id="go-zone" class="overlay round-button" aria-label="Ugrás a zónámhoz" title="Ugrás a zónámhoz">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-dasharray="4 3" /><path d="M12 7.5 L16 11 V16 H8 V11 Z" fill="currentColor" /></svg>
+    </button>
+  </div>
 
-    <div id="sp-plane-view">
-      <h2 id="sp-callsign">—</h2>
-      <p id="sp-airline" class="hint sp-airline" hidden></p>
+  <section id="sheet" class="overlay" aria-label="Panel" hidden>
+    <header id="sheet-header">
+      <h2 id="sheet-title"></h2>
+      <button type="button" id="sheet-close" class="icon-button" aria-label="Bezárás">×</button>
+    </header>
+
+    <div id="view-list" class="view" hidden>
+      <input type="search" id="list-search" placeholder="Járat, légitársaság, típus…" autocomplete="off" aria-label="Keresés a gépek között" />
+      <div class="chips" id="list-filters">
+        <button type="button" data-filter="all" aria-pressed="true">Mind</button>
+        <button type="button" data-filter="alert" aria-pressed="false"><i class="dot alert"></i>Zónámban</button>
+        <button type="button" data-filter="domestic" aria-pressed="false"><i class="dot domestic"></i>Budapest</button>
+      </div>
+      <ul id="plane-list" class="rows"></ul>
+      <p id="plane-list-empty" class="empty" hidden></p>
+    </div>
+
+    <div id="view-log" class="view" hidden>
+      <ul id="log-list" class="rows"></ul>
+      <p id="log-empty" class="empty">Itt jelennek meg a gépek, amelyek beléptek a zónádba, akkor is, ha lemaradtál az értesítésről.</p>
+      <button type="button" id="log-clear" class="secondary" hidden>Lista törlése</button>
+    </div>
+
+    <div id="view-settings" class="view" hidden>
+      <h3>Figyelő zóna</h3>
+      <label class="slider">
+        <span>Sugár <output id="radius-value"></output></span>
+        <input type="range" id="radiusKm" min="1" max="100" step="1" />
+      </label>
+      <label class="slider">
+        <span>Legfeljebb ilyen magasan <output id="altitude-value"></output></span>
+        <input type="range" id="altitudeLimitM" min="500" max="13000" step="100" />
+      </label>
+      <div class="button-row">
+        <button type="button" id="move-zone">Áthelyezés a térképen</button>
+        <button type="button" id="zone-here" class="secondary">Zóna a helyemre</button>
+      </div>
+
+      <h3>Értesítések</h3>
+      <label class="switch-row">
+        <span>Szóljon, ha gép lép a zónába</span>
+        <input type="checkbox" id="notif-toggle" />
+      </label>
+      <p id="notif-hint" class="hint" hidden></p>
+      <button type="button" id="notif-test" class="secondary" hidden>Próbaértesítés küldése</button>
+      <label class="switch-row" id="awake-row">
+        <span>Képernyő ébren tartása<small>Amíg az app nyitva van, így nem marad le riasztásról</small></span>
+        <input type="checkbox" id="awake-toggle" />
+      </label>
+
+      <details id="advanced">
+        <summary>Haladó</summary>
+        <form id="config-form" novalidate>
+          <label>Frissítés (mp, min. 10)
+            <input type="number" id="refreshIntervalSec" inputmode="numeric" step="1" min="10" />
+          </label>
+          <label>Proxy URL
+            <input type="url" id="proxyUrl" placeholder="https://your-project.vercel.app/api/proxy" />
+          </label>
+          <ul id="config-errors" class="errors" hidden></ul>
+          <div class="button-row">
+            <button type="submit" id="save-config">Mentés</button>
+            <button type="button" id="toggle-monitoring" class="secondary">Figyelés szüneteltetése</button>
+          </div>
+        </form>
+      </details>
+    </div>
+
+    <div id="view-plane" class="view" hidden>
+      <p id="sp-subtitle" class="subtitle"></p>
+      <figure id="sp-photo" hidden>
+        <a id="sp-photo-link" target="_blank" rel="noopener"><img id="sp-photo-img" alt="" /></a>
+        <figcaption id="sp-photo-credit"></figcaption>
+      </figure>
+      <div id="sp-route" class="route">
+        <div><strong id="sp-origin-code">…</strong><span id="sp-origin"></span></div>
+        <div class="route-line"><i id="sp-progress"></i></div>
+        <div><strong id="sp-destination-code">…</strong><span id="sp-destination"></span></div>
+      </div>
+      <p id="sp-route-note" class="hint"></p>
       <dl>
-        <dt>Típus</dt><dd id="sp-type">—</dd>
-        <dt>ICAO24</dt><dd id="sp-icao24">—</dd>
-        <dt>Magasság</dt><dd id="sp-altitude">—</dd>
-        <dt>Sebesség</dt><dd id="sp-speed">—</dd>
-        <dt>Emelkedés/süllyedés</dt><dd id="sp-vrate">—</dd>
-        <dt>Irány</dt><dd id="sp-heading">—</dd>
-        <dt>Táv. a zónától</dt><dd id="sp-distance">—</dd>
-        <dt>Honnan</dt><dd id="sp-origin">—</dd>
-        <dt>Hová</dt><dd id="sp-destination">—</dd>
+        <div><dt>Magasság</dt><dd id="sp-altitude"></dd></div>
+        <div><dt>Sebesség</dt><dd id="sp-speed"></dd></div>
+        <div><dt>Emelkedés</dt><dd id="sp-vrate"></dd></div>
+        <div><dt>Irány</dt><dd id="sp-heading"></dd></div>
+        <div><dt>A zónám közepétől</dt><dd id="sp-distance"></dd></div>
+        <div><dt>Lajstromjel</dt><dd id="sp-registration"></dd></div>
       </dl>
-      <a id="sp-fr24-link" href="#" target="_blank" rel="noopener" class="fr24-button">Ugrás a géphez a Flightradar24-en</a>
+      <div class="button-row">
+        <button type="button" id="sp-follow" aria-pressed="false">Követés</button>
+        <a id="sp-fr24-link" target="_blank" rel="noopener" class="button secondary">Flightradar24</a>
+      </div>
     </div>
+  </section>
 
-    <div id="sp-airport-view" hidden>
-      <h2 id="airport-name">—</h2>
-      <p class="hint">Jelenleg követett, leszálló/felszálló gépek a repülőtér közelében (alacsony magasság alapján becsülve).</p>
-      <ul id="airport-flight-list" class="flight-list"></ul>
-      <p id="airport-flight-empty" class="muted" hidden>Jelenleg nincs ilyen gép a láthatáron.</p>
-    </div>
-  </aside>
+  <nav id="tabs" class="overlay" aria-label="Fő menü">
+    <button type="button" data-view="list" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M21,16V14L13,9V3.5C13,2.67 12.33,2 11.5,2C10.67,2 10,2.67 10,3.5V9L2,14V16L10,13.5V19L7.5,20.5V22L11.5,21L15.5,22V20.5L13,19V13.5L21,16Z" /></svg>
+      Gépek
+    </button>
+    <button type="button" data-view="log" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21.5h4" /></svg>
+      Riasztások
+      <span id="log-badge" class="badge" hidden></span>
+    </button>
+    <button type="button" data-view="settings" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M3 7h10M19 7h2M3 17h2M11 17h10" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></svg>
+      Beállítások
+    </button>
+  </nav>
+
+  <div id="toast" class="overlay" role="status" hidden></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
   <script type="module" src="js/main.js"></script>

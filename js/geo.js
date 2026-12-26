@@ -13,32 +13,16 @@ export function haversineDistanceKm(lat1, lon1, lat2, lon2) {
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.sqrt(Math.min(1, a)));
 }
 
-/**
- * Bounding box that comfortably contains a circle of `radiusKm` around
- * (lat, lon). Used only to narrow the OpenSky query; the precise
- * in-zone check still uses haversineDistanceKm.
- */
-export function boundingBoxFromCenter(lat, lon, radiusKm) {
-  const latDelta = radiusKm / 111.32;
-  const cosLat = Math.cos(toRad(lat));
-  const lonDelta = radiusKm / (111.32 * (Math.abs(cosLat) > 1e-6 ? cosLat : 1e-6));
-
-  return {
-    lamin: Math.max(-90, lat - latDelta),
-    lamax: Math.min(90, lat + latDelta),
-    lomin: Math.max(-180, lon - lonDelta),
-    lomax: Math.min(180, lon + lonDelta),
-  };
+/** [lat, lon] after flying `meters` along `headingDeg`. Flat-earth, fine for the few km between two polls. */
+export function projectPosition(lat, lon, headingDeg, meters) {
+  const degrees = meters / 1000 / ((Math.PI / 180) * EARTH_RADIUS_KM);
+  const heading = toRad(headingDeg);
+  return [lat + degrees * Math.cos(heading), lon + (degrees * Math.sin(heading)) / Math.cos(toRad(lat))];
 }
 
-export function metersToFeet(meters) {
-  return meters * 3.28084;
-}
+const COMPASS = ["É", "ÉK", "K", "DK", "D", "DNy", "Ny", "ÉNy"];
 
-export function msToKmh(ms) {
-  return ms * 3.6;
-}
-
-export function msToKnots(ms) {
-  return ms * 1.94384;
+/** 295 -> "ÉNy" */
+export function compassPoint(headingDeg) {
+  return COMPASS[Math.round((((headingDeg % 360) + 360) % 360) / 45) % 8];
 }

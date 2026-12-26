@@ -65,17 +65,20 @@ tartalmazza a pontos URL-mintát), majd vedd ki a CSS filtert.
 index.html              # teljes képernyős térkép + overlay panelek
 css/style.css           # stílus (sötét térkép-filter, overlay panelek, gép-ikonok)
 js/
-  config.js             # localStorage-ban tárolt beállítások, Magyarország bbox, validáció
-  geo.js                 # haversine távolság, bounding box számítás
+  main.js                # összekötés: állapot, poll ciklus, zóna, kiválasztott gép
+  ui.js                  # DOM renderelés (panelek, listák, beállítások)
+  mapView.js             # Leaflet térkép: gépek, folyamatos mozgás, nyomvonal, zóna, útvonal
+  config.js              # localStorage-ban tárolt beállítások, Magyarország bbox, validáció
   adsbClient.js          # proxy hívása, timeout/hibakezelés, ADS-B válasz parse
+  zoneTracker.js         # zóna-állapot, csak belépéskor riaszt
+  alertLog.js            # riasztási napló (utolsó 50, localStorage)
+  notifications.js       # értesítések engedélye, ki/be kapcsolása, megjelenítése
+  wakeLock.js            # képernyő ébren tartása
+  flightLookup.js        # útvonal/légitársaság (adsbdb.com) és fotó (planespotters.net), csak igény szerint
+  airlines.js            # gyakori légitársaságok neve hívójel alapján (WZZ → Wizz Air)
   aircraftTypes.js       # géptípus-kódok olvasható neve (A20N → Airbus A320neo)
   airports.js            # Liszt Ferenc repülőtér adatai, "narancssárga" küszöbértékek
-  zoneTracker.js         # zóna-állapot (Map), edge-trigger (csak belépéskor riaszt)
-  notifications.js       # Notification API wrapper, értesítés ki/be kapcsoló
-  mapView.js              # Leaflet térkép: gép-markerek, forgatás, lágy animáció, geofence kör, útvonalvonal
-  flightLookup.js        # adsbdb.com lekérdezés: honnan/hová (csak kattintásra)
-  ui.js                  # overlay DOM renderelés (vezérlőpanel, státuszsor, oldalsáv)
-  main.js                # összekötés: poll ciklus, zóna-áthelyezés, gombok, állapot
+  geo.js                 # távolság, pozíció-előrejelzés, égtáj
 sw.js                   # minimál service worker, csak hogy mobilon is megjelenjen az értesítés
 manifest.json, icons/   # telepíthető alkalmazás ikon/név
 vercel-proxy/
@@ -127,23 +130,25 @@ npx serve .
 ```
 
 **A felületen:**
-- A térkép alapértelmezetten Magyarországra fókuszál.
-- Jobb felül a **vezérlőpanelen** (fogaskerék ikonnal nyitható/csukható):
-  - *Proxy URL* — előre ki van töltve; csak akkor írd át, ha saját proxyt használsz.
-  - *Zóna lat/lon* — a figyelő zóna középpontja (alapértelmezett: Pomáz környéke). Ezt kézzel is beírhatod, vagy **kattints a térképre** — a zóna oda ugrik, a kör azonnal frissül, és azonnal mentésre is kerül.
-  - *Hatósugár (km)*, *Magassági korlát (m)*, *Frissítés (mp, min. 10)*.
-  - *Böngésző-értesítések* kapcsoló — bekapcsoláskor kéri a böngésző engedélyét, kikapcsolva nem küld értesítést. Bekapcsolás után a következő frissítéskor a zónában már bent lévő gépekről is szól.
-  - *Mentés* — localStorage-ba ír, *Figyelés indítása* — elindítja a poll ciklust.
-- Felül középen egy **státuszsor** mutatja az aktív gépek számát Magyarország felett, az utolsó frissítés idejét, a következő frissítésig hátralévő időt és az esetleges hibát.
-- Minden Magyarország felett látott gép repülő-ikonként jelenik meg, a haladási iránynak (heading) megfelelően elforgatva; fölé húzva a hívójel jelenik meg. Színkód (élő adatból számolva, nem útvonal-lekérdezésből):
-  - **citromsárga** — csak átszálló/áthaladó forgalom,
-  - **narancssárga** — a Liszt Ferenc repülőtér közelében (50 km-en belül), alacsony magasságon (3500 m alatt) van, azaz valószínűleg onnan indul vagy oda érkezik,
-  - **piros, pulzáló** — a te figyelő zónádon belül van és a magassági korlát alatt (lásd lent) — ez felülírja a másik két színt.
-- A térképen látható **repülőtér-ikon Budapest mellett** a Liszt Ferenc Nemzetközi Repülőteret jelöli; rákattintva egy lista nyílik a jelenleg a közelében tartózkodó (fent definiált "narancssárga") gépekről, emelkedés/süllyedés irányával (▲ felszáll / ▼ leszáll) — egy listaelemre kattintva megnyílik annak a gépnek a részletes panelje.
-- Amikor egy gép a **figyelő zónán belülre ÉS a magassági korlát alá** kerül, az ikonja **pirosra vált és pulzál**, és — csak a belépés pillanatában, edge-trigger logikával — böngésző-értesítést kapsz (légitársaság, géptípus, honnan → hová).
-- Egy gépre kattintva bal felül kinyílik a **részletek panel** (hívójel, géptípus + lajstromjel, ICAO24, magasság m/ft, sebesség km/h, emelkedés/süllyedés m/s, irány fok, távolság a zónától, légitársaság, induló/célrepülőtér), és egy gombbal átugorhatsz a géphez a Flightradar24-en.
-- A géptípus azonnal, a már letöltött élő adatból jelenik meg. Az induló/célrepülőteret a kattintás pillanatában, külön kérésre a [adsbdb.com](https://api.adsbdb.com) ingyenes, kulcs nélküli adatbázisából kérdezi le (nem a proxyn keresztül, és nem minden pollozási ciklusban — csak a kijelölt gépre). Sok géphez (magán-, katonai, azonosítatlan járat) nincs találat, ilyenkor "ismeretlen" jelenik meg.
-- Ha talál útvonalat, a térképen egy **egyenes vonallal közelített útvonal** jelenik meg: folytonos kék vonal az induló repülőtértől a gép jelenlegi pozíciójáig, szaggatott zöld vonal onnan a célrepülőtérig. Ez *nem* a ténylegesen repült útvonal (ahhoz OpenSky megbízható, hitelesített hozzáférés nélkül nem ad historikus track adatot), hanem egy egyszerűsített, egyenes közelítés — de a kijelölt gép mozgásával együtt frissül.
+
+- **Térkép** — a gépek a két frissítés között is folyamatosan mozognak (az utolsó irány és sebesség alapján becsülve, legfeljebb 40 mp-ig). Színek:
+  - **sárga** — áthaladó forgalom,
+  - **narancssárga** — a Liszt Ferenc repülőtér 50 km-es körzetében, 3500 m alatt, tehát valószínűleg onnan indul vagy oda érkezik,
+  - **piros, pulzáló** — a figyelő zónádban van, a megadott magasság alatt.
+- **Koppints egy gépre** a részletekért: légitársaság, típus, fotó (ha van), honnan → hová, becsült hátralévő idő, magasság, sebesség. A *Követés* a géppel együtt mozgatja a térképet. A sárga vonal a megfigyelt nyomvonal, a kék/zöld vonal az útvonal egyenes közelítése.
+- **Gépek** — kereshető lista járat, légitársaság, típus vagy lajstromjel szerint, a zónához közeliek elöl. Szűrhető a zónádra és Budapestre; ez utóbbi a repülőtér ikonjára koppintva is megnyílik.
+- **Riasztások** — az utolsó 50 gép, amely belépett a zónádba, akkor is, ha az értesítésről lemaradtál.
+- **Beállítások** — minden azonnal érvényes és mentődik:
+  - *Sugár* és *magasság* csúszkával,
+  - *Áthelyezés a térképen* — a következő koppintás helyére teszi a zónát (máskor a koppintás nem mozdítja el), *Zóna a helyemre* — a telefon helyére,
+  - *Értesítés* ki/be és próbaértesítés,
+  - *Képernyő ébren tartása* — zárolt képernyőnél a telefon leállítja a figyelést, ezzel nyitott appnál elkerülhető,
+  - *Haladó*: frissítési idő, saját proxy, a figyelés szüneteltetése.
+- A jobb alsó gombok a saját helyedre, illetve a zónádhoz visznek.
+
+Az útvonal az [adsbdb.com](https://api.adsbdb.com), a fotó a [planespotters.net](https://www.planespotters.net) ingyenes adatbázisából jön, csak a kiválasztott vagy a zónába belépő géphez. Sok géphez (magán-, katonai) nincs találat.
+
+**iPhone-on** az értesítéshez telepíteni kell: Safari → *Megosztás* → *Főképernyőhöz adás*, majd az ikonról megnyitva kapcsold be.
 
 ## 3. lépés — Telepítés GitHub Pages-re
 

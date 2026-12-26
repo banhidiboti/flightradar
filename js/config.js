@@ -29,6 +29,7 @@ export const DEFAULT_CONFIG = {
   radiusKm: 10,
   altitudeLimitM: 3000,
   refreshIntervalSec: 12,
+  keepAwake: false,
 };
 
 export const MIN_REFRESH_INTERVAL_SEC = 10;
