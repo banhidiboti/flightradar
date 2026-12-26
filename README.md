@@ -4,26 +4,30 @@ Tisztán kliensoldali, teljes képernyős repülő-radar. Élőben mutatja a
 Magyarország felett tartózkodó gépeket egy sötét Leaflet térképen (adsb.lol
 élő ADS-B adataival), és böngésző-értesítést (`window.Notification`) küld,
 amikor egy gép belép egy általad kijelölt figyelő zónába (kör a térképen) a
-megadott magassági korlát alatt. Nincs saját backend-szerver, nincs service
-worker — a statikus fájlok GitHub Pages-ről (vagy bármilyen statikus
-hostingról) futnak.
+megadott magassági korlát alatt. Nincs saját backend-szerver — a statikus
+fájlok GitHub Pages-ről (vagy bármilyen statikus hostingról) futnak.
 
-## Miért van mégis egy "worker" mappa, ha ez pure frontend?
+## Miért kell mégis egy proxy, ha ez pure frontend?
 
 Egyetlen ingyenes ADS-B API sem küld CORS fejlécet akárhonnan hívható
 böngészős `fetch()`-hez (sem az OpenSky, sem az adsb.lol, sem a többi
 tesztelt alternatíva) — mindegyik közvetlen böngészős hívása CORS hibával
 elbukna, függetlenül attól, mennyire jó a frontend kód.
 
-A megoldás egy pár soros, ingyenes **Cloudflare Worker**, ami:
-- továbbítja a kérést az adsb.lol felé,
+A megoldás egy pár soros, ingyenes **Vercel Edge Function**
+([vercel-proxy/api/proxy.js](vercel-proxy/api/proxy.js)), ami:
+- továbbítja a kérést az adsb.lol felé (ha az nem válaszol, az adsb.fi felé),
 - hozzáadja a hiányzó CORS fejlécet,
-- röviden (8 mp) gyorsítótárazza a választ Cloudflare edge-en, hogy ha a
-  megosztott Worker URL-t többen egyszerre használják, ne szorozódjon az
-  upstream kérések száma a látogatók számával.
+- röviden (8 mp) gyorsítótárazza a választ a Vercel edge-en, hogy ha többen
+  egyszerre használják, ne szorozódjon az upstream kérések száma a látogatók
+  számával.
 
 A GitHub Pages rész így is 100%-ban statikus marad (HTML/CSS/JS, build nélkül),
 csak az adatlekérés egy vékony proxyn megy át.
+
+A `worker/` mappában ugyanez megvan Cloudflare Workerként is, de az adsb.lol és
+az adsb.fi a tesztek során tartósan elutasította (429 / 403) a Cloudflare
+Workerek hálózatából érkező kéréseket — ezért költözött a proxy Vercelre.
 
 ### Miért adsb.lol, nem OpenSky Network?
 
@@ -39,8 +43,7 @@ kulcs nélküli szolgáltatás, és bónuszként a géptípust is közvetlenül 
 
 Egy dolog, amire figyelni kell: adsb.lol **elutasítja a túl általános/hiányzó
 User-Agent fejlécű kéréseket** ("too generic; include valid contact info").
-A Cloudflare Worker `fetch()`-e alapból nem küld User-Agentet, ezért a
-worker.js explicit beállít egyet (`FlightWatch/1.0 (+https://...)`) — ha
+A proxy ezért explicit beállít egyet (`FlightWatch/1.0 (+https://...)`) — ha
 forkolod a projektet, érdemes ezt lecserélni a saját repód/kontaktod URL-jére.
 
 ## Miért OpenStreetMap csempe "sötét" szűrővel, nem CartoDB Dark Matter?
@@ -64,44 +67,49 @@ css/style.css           # stílus (sötét térkép-filter, overlay panelek, gé
 js/
   config.js             # localStorage-ban tárolt beállítások, Magyarország bbox, validáció
   geo.js                 # haversine távolság, bounding box számítás
-  adsbClient.js          # proxy hívása, timeout/hibakezelés, adsb.lol válasz parse
+  adsbClient.js          # proxy hívása, timeout/hibakezelés, ADS-B válasz parse
+  airports.js            # Liszt Ferenc repülőtér adatai, "narancssárga" küszöbértékek
   zoneTracker.js         # zóna-állapot (Map), edge-trigger (csak belépéskor riaszt)
-  notifications.js       # Notification API wrapper
+  notifications.js       # Notification API wrapper, értesítés ki/be kapcsoló
   mapView.js              # Leaflet térkép: gép-markerek, forgatás, lágy animáció, geofence kör, útvonalvonal
   flightLookup.js        # adsbdb.com lekérdezés: honnan/hová (csak kattintásra)
   ui.js                  # overlay DOM renderelés (vezérlőpanel, státuszsor, oldalsáv)
   main.js                # összekötés: poll ciklus, zóna-áthelyezés, gombok, állapot
+sw.js                   # minimál service worker, csak hogy mobilon is megjelenjen az értesítés
+manifest.json, icons/   # telepíthető alkalmazás ikon/név
+vercel-proxy/
+  api/proxy.js           # a használt CORS proxy (Vercel Edge Function): adsb.lol, tartalék: adsb.fi
 worker/
-  worker.js              # Cloudflare Worker: adsb.lol CORS proxy + 8mp edge-cache
-  wrangler.toml          # Wrangler CLI konfig (dashboard-ból is telepíthető)
+  worker.js              # ugyanez Cloudflare Workerként (alternatíva, lásd fent)
+  wrangler.toml          # Wrangler CLI konfig
 ```
 
-## 1. lépés — Cloudflare Worker telepítése (adatlekérő proxy)
+## 1. lépés — Saját proxy telepítése (opcionális)
 
-Ez adja a `proxyUrl`-t, amit a vezérlőpanelen be kell majd írni.
+Az app alapból a [js/config.js](js/config.js) `DEFAULT_PROXY_URL` címén lévő,
+már telepített proxyt használja, ehhez semmit nem kell beállítani. Ha sajátot
+szeretnél:
 
-**Dashboardon keresztül (legegyszerűbb, kód nélkül):**
-1. Regisztrálj / lépj be a [Cloudflare dashboardra](https://dash.cloudflare.com/) — ingyenes.
-2. *Workers & Pages → Create → Create Worker*.
-3. Adj neki egy nevet (pl. `flightwatch-proxy`), majd *Deploy*.
-4. *Edit code*, és másold be a [worker/worker.js](worker/worker.js) teljes tartalmát a sablon helyére.
-5. *Deploy*. A Worker URL-je valami ilyen lesz: `https://flightwatch-proxy.<account>.workers.dev`.
-
-**Wrangler CLI-vel (opcionális, verziókövetéshez):**
 ```bash
-cd worker
-npm install -g wrangler
-wrangler login
-wrangler deploy
+cd vercel-proxy
+npx vercel          # első alkalommal: bejelentkezés + projekt létrehozása
+npx vercel --prod   # éles telepítés
 ```
+
+A proxy címe: `https://<a projekt éles domainje>/api/proxy`. Ezt írd be a
+vezérlőpanelen, vagy a `DEFAULT_PROXY_URL`-be.
+
+**Fontos:** az állandó, éles domaint használd (Vercel dashboard → a projekt →
+*Domains*), ne a telepítéskor kiírt, `projekt-<véletlen azonosító>-csapat.vercel.app`
+alakú címet. Az utóbbi egyetlen telepítéshez tartozik, és ha az a telepítés
+törlődik, az app `DEPLOYMENT_NOT_FOUND` (404) hibával leáll.
 
 ### Opcionális: saját domainre szűkített CORS
 
-Nem kötelező, de ha a Worker URL-edet csak a saját GitHub Pages oldalad
-használja (nem osztod meg másokkal), érdemes beállítani:
-- A Cloudflare dashboardon: *Worker → Settings → Variables and Secrets* →
-  `ALLOWED_ORIGIN` = `https://felhasznalonev.github.io` (alapértelmezetten
-  `*`, azaz bárhonnan hívható).
+Ha a proxyt csak a saját GitHub Pages oldalad használja, a Vercel dashboardon
+(*Settings → Environment Variables*) beállíthatod:
+`ALLOWED_ORIGIN` = `https://felhasznalonev.github.io` (alapértelmezetten `*`,
+azaz bárhonnan hívható).
 
 Nincs szükség API kulcsra vagy fiókra sem adsb.lol, sem az útvonal-
 lekérdezéshez használt adsbdb.com oldalán — mindkettő szabadon, regisztráció
@@ -120,10 +128,10 @@ npx serve .
 **A felületen:**
 - A térkép alapértelmezetten Magyarországra fókuszál.
 - Jobb felül a **vezérlőpanelen** (fogaskerék ikonnal nyitható/csukható):
-  - *Proxy URL* — illeszd be a Worker URL-jét (ez nyitja meg a figyelést engedélyező gombot).
+  - *Proxy URL* — előre ki van töltve; csak akkor írd át, ha saját proxyt használsz.
   - *Zóna lat/lon* — a figyelő zóna középpontja (alapértelmezett: Pomáz környéke). Ezt kézzel is beírhatod, vagy **kattints a térképre** — a zóna oda ugrik, a kör azonnal frissül, és azonnal mentésre is kerül.
   - *Hatósugár (km)*, *Magassági korlát (m)*, *Frissítés (mp, min. 10)*.
-  - *Böngésző-értesítések* kapcsoló — rákattintva kéri a böngésző engedélyét.
+  - *Böngésző-értesítések* kapcsoló — bekapcsoláskor kéri a böngésző engedélyét, kikapcsolva nem küld értesítést. Bekapcsolás után a következő frissítéskor a zónában már bent lévő gépekről is szól.
   - *Mentés* — localStorage-ba ír, *Figyelés indítása* — elindítja a poll ciklust.
 - Felül középen egy **státuszsor** mutatja az aktív gépek számát Magyarország felett, az utolsó frissítés idejét, a következő frissítésig hátralévő időt és az esetleges hibát.
 - Minden Magyarország felett látott gép repülő-ikonként jelenik meg, a haladási iránynak (heading) megfelelően elforgatva; fölé húzva a hívójel jelenik meg. Színkód (élő adatból számolva, nem útvonal-lekérdezésből):
@@ -139,22 +147,21 @@ npx serve .
 ## 3. lépés — Telepítés GitHub Pages-re
 
 1. Hozz létre egy GitHub repót, és töltsd fel ezt a mappát (a `worker/`
-   mappa is mehet bele, az csak dokumentáció/forrás, GitHub Pages nem futtatja).
+   és a `vercel-proxy/` mappa is mehet bele, azokat a GitHub Pages nem futtatja).
 2. Repo *Settings → Pages → Build and deployment → Source: Deploy from a
    branch*, válaszd a `main` branch-et és a gyökér (`/`) mappát.
 3. Néhány percen belül elérhető lesz: `https://felhasznalonev.github.io/repo-nev/`.
-4. Nyisd meg, állítsd be a Worker URL-t és a zónát, engedélyezd az
-   értesítéseket, indítsd el a figyelést.
+4. Nyisd meg, állítsd be a zónát és engedélyezd az értesítéseket — a figyelés
+   magától elindul.
 
 ## Korlátok, amikről tudni kell
 
-- **Nincs service worker** — a specifikáció szerint szándékosan sima
-  `Notification` API-t használunk. Ez azt jelenti, hogy az értesítések csak
-  addig működnek, amíg a lap (tab) nyitva van a böngészőben; ha bezárod a
-  tabot, a figyelés is leáll.
-- **Megosztott rate limit** — ha a Worker URL-edet mindenki ugyanazon az
-  oldalon használja (ez az alapértelmezett összeállítás), mindenki ugyanazt
-  az adsb.lol kvótát osztja. A Worker 8 mp-es edge-cache-e ez ellen sokat
+- **Csak nyitott lapnál riaszt** — a service worker (`sw.js`) kizárólag az
+  értesítés megjelenítéséhez kell (mobilon anélkül nem működik), háttérben nem
+  figyel. Az értesítések csak addig működnek, amíg a lap (tab) nyitva van a
+  böngészőben; ha bezárod a tabot, a figyelés is leáll.
+- **Megosztott rate limit** — alapértelmezésben mindenki ugyanazt a proxyt
+  használja, tehát ugyanazt az adsb.lol/adsb.fi kvótát osztja. A proxy 8 mp-es edge-cache-e ez ellen sokat
   segít (egyszerre érkező kérések egy közös upstream hívást osztanak meg),
   de nagyon sok egyidejű látogatónál elvileg még mindig előfordulhat átmeneti
   429-es hiba — ez magától helyreáll, a következő pollozási ciklusban.

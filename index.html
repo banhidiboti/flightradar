@@ -33,10 +33,10 @@
       <h2>FlightWatch</h2>
       <p class="hint">Kattints a térképre a figyelő zóna áthelyezéséhez.</p>
 
-      <form id="config-form">
+      <form id="config-form" novalidate>
         <details id="proxy-details">
-          <summary>Proxy URL (Cloudflare Worker)</summary>
-          <input type="url" id="proxyUrl" placeholder="https://your-worker.workers.dev" required />
+          <summary>Proxy URL</summary>
+          <input type="url" id="proxyUrl" placeholder="https://your-project.vercel.app/api/proxy" required />
         </details>
 
         <div class="grid-2">

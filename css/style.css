@@ -85,6 +85,13 @@ html, body {
   padding: 0.75rem;
 }
 
+/* Shrink to just the gear button, so the closed panel doesn't cover the
+   status bar (phone) or the map. */
+#control-panel.collapsed {
+  left: auto;
+  width: auto;
+}
+
 #control-panel.collapsed #control-body {
   display: none;
 }
@@ -360,10 +367,12 @@ button#toggle-monitoring.running {
   }
 
   #status-bar {
+    left: calc(12px + var(--safe-left));
+    transform: none;
     flex-wrap: wrap;
     gap: 0.4rem;
-    text-align: center;
-    max-width: calc(100vw - 76px - var(--safe-left) - var(--safe-right)); /* leaves room for the control panel's gear button */
+    white-space: normal; /* long error messages must wrap, not run off-screen */
+    max-width: calc(100vw - 96px - var(--safe-left) - var(--safe-right)); /* leaves room for the control panel's gear button */
     font-size: 0.78rem;
     padding: 0.4rem 0.8rem;
   }

@@ -54,10 +54,12 @@ export function createMapView({ onPlaneClick, onZoneRelocate, onAirportClick }) 
   let animationHandle = null;
 
   function init(container, initialView) {
-    map = L.map(container, { zoomControl: true, attributionControl: true }).setView(
+    map = L.map(container, { zoomControl: false, attributionControl: true }).setView(
       [initialView.lat, initialView.lon],
       initialView.zoom,
     );
+    // The default top-left spot is where the detail panel / status bar sit.
+    L.control.zoom({ position: "bottomleft" }).addTo(map);
 
     L.tileLayer(DARK_TILE_URL, {
       attribution: DARK_TILE_ATTRIBUTION,
@@ -119,7 +121,9 @@ export function createMapView({ onPlaneClick, onZoneRelocate, onAirportClick }) 
       marker.bindTooltip(plane.callsign, { direction: "top", offset: [0, -10] });
       marker.on("click", (e) => {
         L.DomEvent.stopPropagation(e);
-        if (onPlaneClick) onPlaneClick(plane);
+        // Look the plane up again: `plane` here is the snapshot from when the
+        // marker was first created, not the latest poll.
+        if (onPlaneClick) onPlaneClick(planeMarkers.get(plane.icao24).plane);
       });
 
       planeMarkers.set(plane.icao24, { marker, latlng, animFrom: null, animStart: 0, plane, category });

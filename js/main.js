@@ -3,7 +3,8 @@ import { haversineDistanceKm } from "./geo.js";
 import { fetchStatesInBox, AdsbError } from "./adsbClient.js";
 import { ZoneTracker } from "./zoneTracker.js";
 import {
-  getCurrentPermission,
+  areNotificationsEnabled,
+  setNotificationsEnabled,
   requestNotificationPermission,
   notifyPlaneEntered,
   isNotificationSupported,
@@ -36,6 +37,8 @@ let pollTimer = null;
 let countdownTimer = null;
 let secondsUntilNextPoll = 0;
 let isPolling = false;
+/** Bumped on every stop, so a request still in flight from before can't restart its own poll loop. */
+let pollSession = 0;
 let lastSelectedIcao24 = null;
 let lastSelectedRoute = null;
 let isAirportViewActive = false;
@@ -57,7 +60,7 @@ function init() {
 
   fillConfigForm(currentConfig);
   setMonitoringButtonState(false, Boolean(currentConfig.proxyUrl));
-  setNotifToggleState(getCurrentPermission() === "granted", !isNotificationSupported());
+  setNotifToggleState(areNotificationsEnabled(), !isNotificationSupported());
 
   document.getElementById("config-form").addEventListener("submit", onSaveConfig);
   document.getElementById("toggle-monitoring").addEventListener("click", onToggleMonitoring);
@@ -156,11 +159,19 @@ function onToggleMonitoring() {
 }
 
 async function onNotifToggle(event) {
-  if (!event.target.checked) return;
+  if (!event.target.checked) {
+    setNotificationsEnabled(false);
+    return;
+  }
   try {
     const result = await requestNotificationPermission();
     event.target.checked = result === "granted";
-    if (result !== "granted") {
+    if (result === "granted") {
+      setNotificationsEnabled(true);
+      // Planes already inside were recorded as "entered" while alerts were
+      // off; forget them so the next poll announces them too.
+      zoneTracker.clear();
+    } else {
       setStatusError("Az értesítések engedélye nincs megadva a böngészőben.");
     }
   } catch (err) {
@@ -172,11 +183,12 @@ async function onNotifToggle(event) {
 function startMonitoring() {
   isPolling = true;
   setMonitoringButtonState(true, true);
-  runPollCycle();
+  runPollCycle(pollSession);
 }
 
 function stopMonitoring() {
   isPolling = false;
+  pollSession += 1;
   setMonitoringButtonState(false, true);
   if (pollTimer) clearTimeout(pollTimer);
   if (countdownTimer) clearInterval(countdownTimer);
@@ -185,11 +197,10 @@ function stopMonitoring() {
   setStatusNext(null);
 }
 
-async function runPollCycle() {
-  if (!isPolling) return;
-
+async function runPollCycle(session) {
   try {
     const states = await fetchStatesInBox(currentConfig.proxyUrl, HUNGARY_BBOX);
+    if (session !== pollSession) return;
     const airborne = states.filter((plane) => plane.altitudeM != null && !plane.onGround);
 
     const withDistance = airborne.map((plane) => ({
@@ -244,6 +255,7 @@ async function runPollCycle() {
     setStatusUpdated(new Date());
     setStatusError(null);
   } catch (err) {
+    if (session !== pollSession) return;
     const message = err instanceof AdsbError ? err.message : `Váratlan hiba: ${err.message || err}`;
     setStatusError(message);
   }
@@ -252,8 +264,6 @@ async function runPollCycle() {
 }
 
 function scheduleNextPoll() {
-  if (!isPolling) return;
-
   secondsUntilNextPoll = currentConfig.refreshIntervalSec;
   setStatusNext(secondsUntilNextPoll);
 
@@ -263,7 +273,7 @@ function scheduleNextPoll() {
     setStatusNext(Math.max(secondsUntilNextPoll, 0));
   }, 1000);
 
-  pollTimer = setTimeout(runPollCycle, currentConfig.refreshIntervalSec * 1000);
+  pollTimer = setTimeout(() => runPollCycle(pollSession), currentConfig.refreshIntervalSec * 1000);
 }
 
 init();

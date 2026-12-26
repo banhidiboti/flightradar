@@ -1,32 +1,39 @@
-const PERMISSION_CHOICE_KEY = "flightwatch.notifPermissionChoice";
+const ENABLED_KEY = "flightwatch.notifEnabled";
+
+// The app's own on/off switch, separate from the browser permission: a page
+// can't revoke a granted permission, so switching off has to be tracked here.
+let enabled = readStoredEnabled();
 
 export function isNotificationSupported() {
   return "Notification" in window;
 }
 
-export function getStoredPermissionChoice() {
+function readStoredEnabled() {
   try {
-    return localStorage.getItem(PERMISSION_CHOICE_KEY);
+    return localStorage.getItem(ENABLED_KEY) !== "false";
   } catch {
-    return null;
+    return true;
   }
 }
 
-export function getCurrentPermission() {
-  return isNotificationSupported() ? Notification.permission : "unsupported";
+export function areNotificationsEnabled() {
+  return isNotificationSupported() && Notification.permission === "granted" && enabled;
+}
+
+export function setNotificationsEnabled(value) {
+  enabled = value;
+  try {
+    localStorage.setItem(ENABLED_KEY, String(value));
+  } catch {
+    // ignore storage failures, the choice still applies for this session
+  }
 }
 
 export async function requestNotificationPermission() {
   if (!isNotificationSupported()) {
     throw new Error("Ez a böngésző nem támogatja a Notification API-t.");
   }
-  const result = await Notification.requestPermission();
-  try {
-    localStorage.setItem(PERMISSION_CHOICE_KEY, result);
-  } catch {
-    // ignore storage failures, permission still applies for this session
-  }
-  return result;
+  return Notification.requestPermission();
 }
 
 export function registerNotificationServiceWorker() {
@@ -39,7 +46,7 @@ export function registerNotificationServiceWorker() {
 }
 
 export async function notifyPlaneEntered(plane, distanceKm) {
-  if (!isNotificationSupported() || Notification.permission !== "granted") return;
+  if (!areNotificationsEnabled()) return;
 
   const altitudeFt = plane.altitudeM != null ? Math.round(plane.altitudeM * 3.28084) : null;
   const speedKmh = plane.velocityMs != null ? Math.round(plane.velocityMs * 3.6) : null;

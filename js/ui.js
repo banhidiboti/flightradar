@@ -14,14 +14,15 @@ export function setZoneLatLonInputs(lat, lon) {
   el("zoneLon").value = lon.toFixed(4);
 }
 
+/** Empty number fields read as NaN (not 0), so validateConfig() rejects them. */
 export function readConfigForm() {
   return {
     proxyUrl: el("proxyUrl").value.trim(),
-    zoneLat: Number(el("zoneLat").value),
-    zoneLon: Number(el("zoneLon").value),
-    radiusKm: Number(el("radiusKm").value),
-    altitudeLimitM: Number(el("altitudeLimitM").value),
-    refreshIntervalSec: Number(el("refreshIntervalSec").value),
+    zoneLat: el("zoneLat").valueAsNumber,
+    zoneLon: el("zoneLon").valueAsNumber,
+    radiusKm: el("radiusKm").valueAsNumber,
+    altitudeLimitM: el("altitudeLimitM").valueAsNumber,
+    refreshIntervalSec: el("refreshIntervalSec").valueAsNumber,
   };
 }
 

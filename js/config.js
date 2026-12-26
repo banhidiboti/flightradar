@@ -12,7 +12,15 @@ export const MAP_INITIAL_VIEW = { lat: 47.16, lon: 19.5, zoom: 7 };
 // zero setup - this is the author's own deployed proxy (see
 // vercel-proxy/), shared by every visitor. Still fully overridable in the
 // control panel (e.g. to point at your own proxy instead).
-const DEFAULT_PROXY_URL = "https://flightradar-ln91fu8q5-flightwatch.vercel.app/api/proxy";
+//
+// This must be the project's stable production domain, never the
+// `<project>-<hash>-<team>.vercel.app` URL that `vercel` prints for a
+// single deployment - those stop resolving once the deployment is removed.
+const DEFAULT_PROXY_URL = "https://flightradar-flightwatch.vercel.app/api/proxy";
+
+// Former defaults that no longer exist. The whole config is persisted, so
+// returning visitors still have these saved and need moving to the current one.
+const RETIRED_PROXY_URLS = ["https://flightradar-ln91fu8q5-flightwatch.vercel.app/api/proxy"];
 
 export const DEFAULT_CONFIG = {
   proxyUrl: DEFAULT_PROXY_URL,
@@ -29,7 +37,9 @@ export function loadConfig() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_CONFIG };
-    return { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+    const config = { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+    if (RETIRED_PROXY_URLS.includes(config.proxyUrl)) config.proxyUrl = DEFAULT_PROXY_URL;
+    return config;
   } catch {
     return { ...DEFAULT_CONFIG };
   }
